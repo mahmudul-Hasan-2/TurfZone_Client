@@ -17,6 +17,9 @@ import {
   MapPin,
   Trophy,
   ClipboardList,
+  Users,
+  Ban,
+  Check,
 } from "lucide-react";
 import { apiFetch } from "@/lib/api";
 import { useAuth } from "@/context/AuthContext";
@@ -56,11 +59,15 @@ export default function AdminDashboardPage() {
   const router = useRouter();
   const { user, loading: authLoading } = useAuth();
 
-  const [activeSection, setActiveSection] = useState("bookings"); // "bookings" | "turfs"
+  const [activeSection, setActiveSection] = useState("bookings"); // "bookings" | "turfs" | "users"
   const [bookings, setBookings] = useState([]);
   const [turfs, setTurfs] = useState([]);
+  const [users, setUsers] = useState([]);
+  const [overviewStats, setOverviewStats] = useState(null);
+
   const [statusFilter, setStatusFilter] = useState("All");
   const [turfFilter, setTurfFilter] = useState("All");
+  const [userFilter, setUserFilter] = useState("All");
 
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -73,12 +80,43 @@ export default function AdminDashboardPage() {
     setLoading(true);
     setError("");
     try {
-      const [bookingsRes, turfsRes] = await Promise.all([
-        apiFetch("/bookings/owner"),
-        apiFetch("/turfs"),
-      ]);
-      setBookings(bookingsRes?.data || []);
-      setTurfs(turfsRes?.data || []);
+      const [overviewRes, bookingsRes, turfsRes, usersRes] =
+        await Promise.allSettled([
+          apiFetch("/admin/overview"),
+          apiFetch("/bookings/owner"),
+          apiFetch("/turfs"),
+          apiFetch("/admin/users"),
+        ]);
+
+      const errors = [];
+
+      if (overviewRes.status === "fulfilled") {
+        setOverviewStats(overviewRes.value?.stats || null);
+      }
+
+      if (bookingsRes.status === "fulfilled") {
+        setBookings(
+          bookingsRes.value?.data || bookingsRes.value?.bookings || [],
+        );
+      } else {
+        errors.push(bookingsRes.reason?.message || "Could not load bookings.");
+      }
+
+      if (turfsRes.status === "fulfilled") {
+        setTurfs(turfsRes.value?.data || turfsRes.value?.turfs || []);
+      } else {
+        errors.push(turfsRes.reason?.message || "Could not load turfs.");
+      }
+
+      if (usersRes.status === "fulfilled") {
+        setUsers(usersRes.value?.data || usersRes.value?.users || []);
+      } else {
+        errors.push(usersRes.reason?.message || "Could not load users.");
+      }
+
+      if (errors.length > 0) {
+        setError(errors.join(" "));
+      }
     } catch (err) {
       setError(err?.message || "Could not load admin dashboard data.");
     } finally {
@@ -116,7 +154,7 @@ export default function AdminDashboardPage() {
         body: JSON.stringify({ status: nextStatus }),
       });
 
-      const updated = res?.data;
+      const updated = res?.data || res?.booking;
       setBookings((prev) =>
         prev.map((item) =>
           item._id === bookingId
@@ -144,7 +182,7 @@ export default function AdminDashboardPage() {
         body: JSON.stringify({ approvalStatus: nextApprovalStatus }),
       });
 
-      const updated = res?.data;
+      const updated = res?.data || res?.turf;
       setTurfs((prev) =>
         prev.map((item) =>
           item._id === turfId
@@ -158,6 +196,66 @@ export default function AdminDashboardPage() {
         err?.message ||
           "Could not update turf approval status. Ensure PATCH /turfs/:id supports approvalStatus.",
       );
+    } finally {
+      setUpdatingKey("");
+    }
+  };
+
+  const handleUserRoleUpdate = async (targetUserId, nextRole) => {
+    setActionMessage("");
+    setError("");
+    const key = `user-role:${targetUserId}:${nextRole}`;
+    setUpdatingKey(key);
+
+    try {
+      const res = await apiFetch(`/admin/users/${targetUserId}/role`, {
+        method: "PATCH",
+        body: JSON.stringify({ role: nextRole }),
+      });
+
+      const updated = res?.data || res?.user;
+      setUsers((prev) =>
+        prev.map((item) =>
+          item._id === targetUserId
+            ? updated || { ...item, role: nextRole }
+            : item,
+        ),
+      );
+      setActionMessage(`User role updated to ${nextRole}.`);
+    } catch (err) {
+      setError(err?.message || "Could not update user role.");
+    } finally {
+      setUpdatingKey("");
+    }
+  };
+
+  const handleUserBlockToggle = async (targetUser) => {
+    setActionMessage("");
+    setError("");
+    const currentlyBlocked = Boolean(targetUser.isBlocked);
+    const nextBlocked = !currentlyBlocked;
+    const key = `user-block:${targetUser._id}`;
+    setUpdatingKey(key);
+
+    try {
+      const res = await apiFetch(`/admin/users/${targetUser._id}/block`, {
+        method: "PATCH",
+        body: JSON.stringify({ isBlocked: nextBlocked }),
+      });
+
+      const updated = res?.data || res?.user;
+      setUsers((prev) =>
+        prev.map((item) =>
+          item._id === targetUser._id
+            ? updated || { ...item, isBlocked: nextBlocked }
+            : item,
+        ),
+      );
+      setActionMessage(
+        nextBlocked ? "User has been blocked." : "User has been unblocked.",
+      );
+    } catch (err) {
+      setError(err?.message || "Could not update user block status.");
     } finally {
       setUpdatingKey("");
     }
@@ -202,17 +300,14 @@ export default function AdminDashboardPage() {
     );
   }
 
-  const totalBookingsCount = bookings.length;
-  const activeBookingsCount = bookings.filter((b) =>
-    ["Pending", "Paid", "Approved"].includes(b.status),
-  ).length;
-  const grossPaidVolume = bookings
-    .filter((b) => b.paymentStatus === "Paid" && b.status !== "Cancelled")
-    .reduce((sum, b) => sum + Number(b.totalPrice || 0), 0);
-
-  const pendingTurfsCount = turfs.filter(
-    (t) => (t.approvalStatus || "Approved") === "Pending",
-  ).length;
+  const totalBookingsCount = overviewStats?.totalBookings ?? bookings.length;
+  const grossPaidVolume =
+    overviewStats?.totalRevenue ??
+    bookings
+      .filter((b) => b.paymentStatus === "Paid" && b.status !== "Cancelled")
+      .reduce((sum, b) => sum + Number(b.totalPrice || 0), 0);
+  const totalUsersCount = overviewStats?.totalUsers ?? users.length;
+  const totalTurfsCount = overviewStats?.totalTurfs ?? turfs.length;
 
   const filteredBookings =
     statusFilter === "All"
@@ -228,6 +323,14 @@ export default function AdminDashboardPage() {
             turfFilter.toLowerCase(),
         );
 
+  const filteredUsers =
+    userFilter === "All"
+      ? users
+      : users.filter(
+          (u) =>
+            (u.role || "player").toLowerCase() === userFilter.toLowerCase(),
+        );
+
   const bookingFilterOptions = [
     "All",
     "Pending",
@@ -238,6 +341,7 @@ export default function AdminDashboardPage() {
   ];
 
   const turfFilterOptions = ["All", "Pending", "Approved", "Rejected"];
+  const userFilterOptions = ["All", "player", "owner", "admin"];
 
   return (
     <div className="flex-1 w-full max-w-6xl mx-auto px-4 py-10 sm:py-12">
@@ -250,12 +354,16 @@ export default function AdminDashboardPage() {
           <h1 className="text-3xl sm:text-4xl font-bold tracking-tight text-slate-50">
             {activeSection === "bookings"
               ? "System Bookings Overview"
-              : "Posted Turf Approvals"}
+              : activeSection === "turfs"
+                ? "Posted Turf Approvals"
+                : "User Management"}
           </h1>
           <p className="mt-1 text-sm text-slate-400">
             {activeSection === "bookings"
               ? "Monitor reservations across turfs, filter by status, and update booking states."
-              : "Review newly posted turfs from owners and approve or reject listings separately."}
+              : activeSection === "turfs"
+                ? "Review newly posted turfs from owners and approve or reject listings separately."
+                : "View registered users, change roles, and block or unblock accounts."}
           </p>
         </div>
 
@@ -274,7 +382,25 @@ export default function AdminDashboardPage() {
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-8">
         <div className="rounded-2xl border border-slate-800/90 bg-slate-900/60 p-5 backdrop-blur-md">
           <p className="text-xs font-medium uppercase tracking-wider text-slate-400">
-            All Bookings
+            Total Users
+          </p>
+          <p className="mt-2 text-2xl font-bold text-slate-50">
+            {totalUsersCount}
+          </p>
+        </div>
+
+        <div className="rounded-2xl border border-slate-800/90 bg-slate-900/60 p-5 backdrop-blur-md">
+          <p className="text-xs font-medium uppercase tracking-wider text-slate-400">
+            Total Turfs
+          </p>
+          <p className="mt-2 text-2xl font-bold text-emerald-300">
+            {totalTurfsCount}
+          </p>
+        </div>
+
+        <div className="rounded-2xl border border-slate-800/90 bg-slate-900/60 p-5 backdrop-blur-md">
+          <p className="text-xs font-medium uppercase tracking-wider text-slate-400">
+            Total Bookings
           </p>
           <p className="mt-2 text-2xl font-bold text-slate-50">
             {totalBookingsCount}
@@ -283,36 +409,15 @@ export default function AdminDashboardPage() {
 
         <div className="rounded-2xl border border-slate-800/90 bg-slate-900/60 p-5 backdrop-blur-md">
           <p className="text-xs font-medium uppercase tracking-wider text-slate-400">
-            Active Bookings
+            Paid Revenue
           </p>
           <p className="mt-2 text-2xl font-bold text-emerald-300">
-            {activeBookingsCount}
-          </p>
-        </div>
-
-        <div className="rounded-2xl border border-slate-800/90 bg-slate-900/60 p-5 backdrop-blur-md">
-          <p className="text-xs font-medium uppercase tracking-wider text-slate-400">
-            Paid Volume
-          </p>
-          <p className="mt-2 text-2xl font-bold text-slate-50">
             ${grossPaidVolume}
-          </p>
-        </div>
-
-        <div className="rounded-2xl border border-slate-800/90 bg-slate-900/60 p-5 backdrop-blur-md">
-          <p className="text-xs font-medium uppercase tracking-wider text-slate-400">
-            Posted Turfs / Pending
-          </p>
-          <p className="mt-2 text-2xl font-bold text-amber-300">
-            {turfs.length}{" "}
-            <span className="text-sm font-medium text-slate-400">
-              ({pendingTurfsCount} pending)
-            </span>
           </p>
         </div>
       </div>
 
-      {/* Primary Section Switcher: Booking List vs Posted Turf Approve List */}
+      {/* Primary Section Switcher */}
       <div className="flex flex-wrap items-center gap-3 border-b border-slate-800/80 pb-4 mb-6">
         <button
           type="button"
@@ -338,6 +443,19 @@ export default function AdminDashboardPage() {
         >
           <Trophy size={16} />
           <span>Posted Turf Approve List ({turfs.length})</span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setActiveSection("users")}
+          className={`inline-flex items-center gap-2 rounded-xl px-4 py-2.5 text-sm font-semibold border transition ${
+            activeSection === "users"
+              ? "bg-emerald-500 text-slate-950 border-emerald-400 shadow-sm shadow-emerald-500/20"
+              : "bg-slate-900/60 text-slate-300 border-slate-800 hover:bg-slate-800/70"
+          }`}
+        >
+          <Users size={16} />
+          <span>Users ({users.length})</span>
         </button>
       </div>
 
@@ -664,6 +782,121 @@ export default function AdminDashboardPage() {
                           </span>
                         </button>
                       )}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </>
+      )}
+
+      {/* SECTION 3: USERS MANAGEMENT */}
+      {!loading && activeSection === "users" && (
+        <>
+          <div className="flex flex-wrap items-center gap-2 mb-6">
+            {userFilterOptions.map((option) => {
+              const active = userFilter === option;
+              return (
+                <button
+                  key={option}
+                  type="button"
+                  onClick={() => setUserFilter(option)}
+                  className={`rounded-xl px-3.5 py-1.5 text-xs sm:text-sm font-medium border transition ${
+                    active
+                      ? "bg-emerald-500 text-slate-950 border-emerald-400 font-semibold"
+                      : "bg-slate-900/60 text-slate-300 border-slate-800 hover:bg-slate-800/70"
+                  }`}
+                >
+                  {option}
+                </button>
+              );
+            })}
+          </div>
+
+          {filteredUsers.length === 0 ? (
+            <div className="rounded-2xl border border-slate-800/90 bg-slate-900/50 p-12 text-center">
+              <p className="text-base font-semibold text-slate-200">
+                No users found.
+              </p>
+            </div>
+          ) : (
+            <div className="space-y-4">
+              {filteredUsers.map((u) => {
+                const isBlocked = Boolean(u.isBlocked);
+                const isSelf =
+                  u._id === user?._id ||
+                  u._id === user?.id ||
+                  u.email === user?.email;
+                const isTogglingBlock = updatingKey === `user-block:${u._id}`;
+
+                return (
+                  <div
+                    key={u._id}
+                    className="rounded-2xl border border-slate-800/90 bg-slate-900/60 p-5 backdrop-blur-md flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4 hover:border-slate-700/90 transition"
+                  >
+                    <div className="space-y-1.5">
+                      <div className="flex flex-wrap items-center gap-2.5">
+                        <h2 className="text-base sm:text-lg font-semibold text-slate-100">
+                          {u.name || u.email}
+                        </h2>
+                        <span className="rounded-full border border-slate-800 bg-slate-950/70 px-2.5 py-0.5 text-xs font-mono text-emerald-300">
+                          {u.role || "player"}
+                        </span>
+                        <span
+                          className={`rounded-full border px-2.5 py-0.5 text-xs font-semibold ${
+                            isBlocked
+                              ? "border-rose-500/35 bg-rose-500/15 text-rose-300"
+                              : "border-emerald-500/35 bg-emerald-500/15 text-emerald-300"
+                          }`}
+                        >
+                          {isBlocked ? "Blocked" : "Active"}
+                        </span>
+                        {u.provider && (
+                          <span className="rounded-full border border-slate-800 bg-slate-950/70 px-2.5 py-0.5 text-xs text-slate-400">
+                            {u.provider}
+                          </span>
+                        )}
+                      </div>
+                      {u.email && (
+                        <p className="text-sm text-slate-400">{u.email}</p>
+                      )}
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-2.5 self-end lg:self-center">
+                      <select
+                        value={u.role || "player"}
+                        disabled={Boolean(updatingKey) || isSelf}
+                        onChange={(e) =>
+                          handleUserRoleUpdate(u._id, e.target.value)
+                        }
+                        aria-label={`Change role for ${u.email || u.name}`}
+                        className="rounded-xl border border-slate-700 bg-slate-950/80 px-3 py-2 text-xs sm:text-sm text-slate-100 focus:border-emerald-500 focus:outline-none disabled:opacity-50"
+                      >
+                        <option value="player">player</option>
+                        <option value="owner">owner</option>
+                        <option value="admin">admin</option>
+                      </select>
+
+                      <button
+                        type="button"
+                        onClick={() => handleUserBlockToggle(u)}
+                        disabled={Boolean(updatingKey) || isSelf}
+                        className={`inline-flex items-center gap-1.5 rounded-xl border px-3.5 py-2 text-xs sm:text-sm font-medium transition disabled:opacity-50 ${
+                          isBlocked
+                            ? "border-emerald-500/35 bg-emerald-500/10 text-emerald-300 hover:bg-emerald-500/20"
+                            : "border-rose-500/30 bg-rose-500/10 text-rose-300 hover:bg-rose-500/20"
+                        }`}
+                      >
+                        {isTogglingBlock ? (
+                          <Loader2 size={14} className="animate-spin" />
+                        ) : isBlocked ? (
+                          <Check size={14} />
+                        ) : (
+                          <Ban size={14} />
+                        )}
+                        <span>{isBlocked ? "Unblock" : "Block"}</span>
+                      </button>
                     </div>
                   </div>
                 );
