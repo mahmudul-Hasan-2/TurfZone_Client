@@ -18,7 +18,7 @@ import {
 } from "lucide-react";
 import { apiFetch } from "@/lib/api";
 import { useAuth } from "@/context/AuthContext";
-import CreateTurfForm from "@/components/CreateTurfForm";
+import CreateTurfForm from "@/components/Turfs/CreateTurfForm";
 
 function getStatusBadgeClass(status) {
   switch (status) {

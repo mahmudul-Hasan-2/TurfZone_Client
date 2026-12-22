@@ -2,8 +2,26 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { Search, MapPin, ArrowUpDown, Compass, ArrowRight } from "lucide-react";
+import {
+  Search,
+  MapPin,
+  ArrowUpDown,
+  Compass,
+  ArrowRight,
+  RotateCcw,
+} from "lucide-react";
 import { apiFetch } from "@/lib/api";
+
+const SPORT_FILTERS = [
+  "All",
+  "Football",
+  "Cricket",
+  "Badminton",
+  "Tennis",
+  "Padel",
+];
+const FALLBACK_IMAGE =
+  "https://images.unsplash.com/photo-1575361204480-aadea25e6e68?auto=format&fit=crop&w=800&q=60";
 
 export default function TurfsPage() {
   const [turfs, setTurfs] = useState([]);
@@ -14,8 +32,10 @@ export default function TurfsPage() {
   });
 
   const [q, setQ] = useState("");
+  const [debouncedQ, setDebouncedQ] = useState("");
   const [sportType, setSportType] = useState("All");
   const [location, setLocation] = useState("");
+  const [debouncedLocation, setDebouncedLocation] = useState("");
   const [sort, setSort] = useState("newest");
   const [page, setPage] = useState(1);
 
@@ -23,14 +43,28 @@ export default function TurfsPage() {
   const [error, setError] = useState("");
 
   useEffect(() => {
+    const timer = setTimeout(() => {
+      setDebouncedQ(q.trim());
+    }, 300);
+    return () => clearTimeout(timer);
+  }, [q]);
+
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      setDebouncedLocation(location.trim());
+    }, 300);
+    return () => clearTimeout(timer);
+  }, [location]);
+
+  useEffect(() => {
     let active = true;
     setLoading(true);
     setError("");
 
     const params = new URLSearchParams({
-      q,
+      q: debouncedQ,
       sportType,
-      location,
+      location: debouncedLocation,
       sort,
       page: String(page),
       limit: "6",
@@ -39,12 +73,18 @@ export default function TurfsPage() {
     apiFetch(`/turfs?${params.toString()}`)
       .then((res) => {
         if (!active) return;
-        setTurfs(res.data || []);
-        setPagination(res.pagination || { page: 1, totalPages: 1, total: 0 });
+        setTurfs(res?.data || []);
+        setPagination(
+          res?.pagination || {
+            page: 1,
+            totalPages: 1,
+            total: res?.data?.length || 0,
+          },
+        );
       })
       .catch((err) => {
         if (!active) return;
-        setError(err.message || "Could not load turfs");
+        setError(err?.message || "Could not load turfs");
       })
       .finally(() => {
         if (active) setLoading(false);
@@ -53,7 +93,23 @@ export default function TurfsPage() {
     return () => {
       active = false;
     };
-  }, [q, sportType, location, sort, page]);
+  }, [debouncedQ, sportType, debouncedLocation, sort, page]);
+
+  const hasActiveFilters =
+    Boolean(q.trim()) ||
+    sportType !== "All" ||
+    Boolean(location.trim()) ||
+    sort !== "newest";
+
+  const handleResetFilters = () => {
+    setQ("");
+    setDebouncedQ("");
+    setSportType("All");
+    setLocation("");
+    setDebouncedLocation("");
+    setSort("newest");
+    setPage(1);
+  };
 
   return (
     <div className="flex-1 w-full max-w-6xl mx-auto px-4 py-10 sm:py-12">
@@ -73,15 +129,28 @@ export default function TurfsPage() {
           </p>
         </div>
 
-        {!loading && !error && (
-          <p className="text-xs font-medium text-slate-400">
-            Showing{" "}
-            <span className="text-slate-200 font-semibold">
-              {pagination.total}
-            </span>{" "}
-            {pagination.total === 1 ? "turf" : "turfs"}
-          </p>
-        )}
+        <div className="flex items-center gap-4">
+          {hasActiveFilters && (
+            <button
+              type="button"
+              onClick={handleResetFilters}
+              className="inline-flex items-center gap-1.5 rounded-xl border border-slate-800 bg-slate-900/70 px-3 py-1.5 text-xs font-medium text-slate-300 hover:border-emerald-500/40 hover:text-emerald-300 transition"
+            >
+              <RotateCcw size={13} />
+              <span>Reset</span>
+            </button>
+          )}
+
+          {!loading && !error && (
+            <p className="text-xs font-medium text-slate-400">
+              Showing{" "}
+              <span className="text-slate-200 font-semibold">
+                {pagination.total}
+              </span>{" "}
+              {pagination.total === 1 ? "turf" : "turfs"}
+            </p>
+          )}
+        </div>
       </div>
 
       {/* Search, Filter & Sort Bar */}
@@ -111,18 +180,15 @@ export default function TurfsPage() {
           }}
           className="w-full rounded-xl border border-slate-800 bg-slate-950/80 px-3.5 py-2.5 text-sm text-slate-100 focus:border-emerald-500 focus:outline-none focus:ring-2 focus:ring-emerald-500/20 transition"
         >
-          <option value="All" className="bg-slate-900 text-slate-100">
-            All Sports
-          </option>
-          <option value="Football" className="bg-slate-900 text-slate-100">
-            Football
-          </option>
-          <option value="Cricket" className="bg-slate-900 text-slate-100">
-            Cricket
-          </option>
-          <option value="Badminton" className="bg-slate-900 text-slate-100">
-            Badminton
-          </option>
+          {SPORT_FILTERS.map((sport) => (
+            <option
+              key={sport}
+              value={sport}
+              className="bg-slate-900 text-slate-100"
+            >
+              {sport === "All" ? "All Sports" : sport}
+            </option>
+          ))}
         </select>
 
         <div className="relative">
@@ -196,6 +262,16 @@ export default function TurfsPage() {
           <p className="text-sm text-slate-400 mt-1">
             Try clearing your search keyword or switching sport categories.
           </p>
+          {hasActiveFilters && (
+            <button
+              type="button"
+              onClick={handleResetFilters}
+              className="mt-4 inline-flex items-center gap-2 rounded-xl bg-emerald-500 px-4 py-2 text-xs font-semibold text-slate-950 hover:bg-emerald-400 transition"
+            >
+              <RotateCcw size={14} />
+              <span>Clear Filters</span>
+            </button>
+          )}
         </div>
       )}
 
@@ -211,11 +287,13 @@ export default function TurfsPage() {
                 <div>
                   <div className="relative overflow-hidden">
                     <img
-                      src={
-                        turf.imageUrl ||
-                        "https://images.unsplash.com/photo-1575361204480-aadea25e6e68?auto=format&fit=crop&w=800&q=60"
-                      }
+                      src={turf.imageUrl || FALLBACK_IMAGE}
                       alt={turf.name}
+                      onError={(e) => {
+                        if (e.currentTarget.src !== FALLBACK_IMAGE) {
+                          e.currentTarget.src = FALLBACK_IMAGE;
+                        }
+                      }}
                       className="w-full h-48 object-cover group-hover:scale-[1.03] transition duration-300"
                     />
                     <span className="absolute top-3 right-3 rounded-full border border-emerald-400/30 bg-slate-950/80 backdrop-blur-md px-3 py-1 text-xs font-semibold text-emerald-300">
@@ -253,7 +331,7 @@ export default function TurfsPage() {
                     href={`/turfs/${turf._id}`}
                     className="w-full inline-flex items-center justify-center gap-2 rounded-xl bg-emerald-500 py-2.5 px-4 text-sm font-semibold text-slate-950 shadow-sm shadow-emerald-500/20 hover:bg-emerald-400 transition"
                   >
-                    <span>View Details & Book</span>
+                    <span>View Details &amp; Book</span>
                     <ArrowRight size={15} />
                   </Link>
                 </div>

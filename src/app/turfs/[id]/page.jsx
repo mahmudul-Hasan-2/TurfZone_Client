@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { Suspense, useEffect, useState } from "react";
 import { useParams, useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
 import {
@@ -15,8 +15,9 @@ import {
 import { apiFetch } from "@/lib/api";
 import { useAuth } from "@/context/AuthContext";
 
-export default function TurfDetailsPage() {
-  const { id } = useParams();
+function TurfDetailsContent() {
+  const params = useParams();
+  const id = Array.isArray(params?.id) ? params.id[0] : params?.id;
   const router = useRouter();
   const searchParams = useSearchParams();
   const { user } = useAuth();
@@ -37,18 +38,20 @@ export default function TurfDetailsPage() {
     let active = true;
     setLoading(true);
     setError("");
+    setSelectedSlot("");
 
     apiFetch(`/turfs/${id}`)
       .then((res) => {
         if (!active) return;
-        setTurf(res.data);
-        if (res.data?.slots?.length > 0) {
-          setSelectedSlot(res.data.slots[0]);
+        const data = res?.data || null;
+        setTurf(data);
+        if (Array.isArray(data?.slots) && data.slots.length > 0) {
+          setSelectedSlot(data.slots[0]);
         }
       })
       .catch((err) => {
         if (!active) return;
-        setError(err.message || "Failed to load turf details");
+        setError(err?.message || "Failed to load turf details");
       })
       .finally(() => {
         if (active) setLoading(false);
@@ -88,14 +91,14 @@ export default function TurfDetailsPage() {
         }),
       });
 
-      if (res.checkoutUrl) {
-        window.location.href = res.checkoutUrl;
+      if (res?.checkoutUrl) {
+        window.location.assign(res.checkoutUrl);
       } else {
         setBookingError("Could not get payment URL from server.");
       }
     } catch (err) {
       setBookingError(
-        err.message || "Booking failed. Please try another slot.",
+        err?.message || "Booking failed. Please try another slot.",
       );
     } finally {
       setSubmitting(false);
@@ -201,11 +204,15 @@ export default function TurfDetailsPage() {
             {/* Date & Slot Controls */}
             <div className="mt-6 space-y-5">
               <div>
-                <label className="flex items-center gap-1.5 text-sm font-medium text-slate-300 mb-2">
+                <label
+                  htmlFor="booking-date"
+                  className="flex items-center gap-1.5 text-sm font-medium text-slate-300 mb-2"
+                >
                   <Calendar size={15} className="text-emerald-400" />
                   <span>Select Date</span>
                 </label>
                 <input
+                  id="booking-date"
                   type="date"
                   min={today}
                   value={date}
@@ -215,10 +222,10 @@ export default function TurfDetailsPage() {
               </div>
 
               <div>
-                <label className="flex items-center gap-1.5 text-sm font-medium text-slate-300 mb-2.5">
+                <span className="flex items-center gap-1.5 text-sm font-medium text-slate-300 mb-2.5">
                   <Clock size={15} className="text-emerald-400" />
                   <span>Select Time Slot</span>
-                </label>
+                </span>
 
                 {turf.slots && turf.slots.length > 0 ? (
                   <div className="flex flex-wrap gap-2.5">
@@ -252,7 +259,10 @@ export default function TurfDetailsPage() {
           {/* Booking Error & Checkout Button */}
           <div className="mt-8 pt-5 border-t border-slate-800/80">
             {bookingError && (
-              <div className="mb-4 rounded-xl border border-red-500/30 bg-red-500/10 px-4 py-3 text-sm text-red-300">
+              <div
+                role="alert"
+                className="mb-4 rounded-xl border border-red-500/30 bg-red-500/10 px-4 py-3 text-sm text-red-300"
+              >
                 {bookingError}
               </div>
             )}
@@ -276,12 +286,26 @@ export default function TurfDetailsPage() {
             <div className="mt-3 flex items-center justify-center gap-1.5 text-xs text-slate-500">
               <ShieldCheck size={14} className="text-emerald-400" />
               <span>
-                Protected against double-booking & verified at checkout
+                Protected against double-booking &amp; verified at checkout
               </span>
             </div>
           </div>
         </div>
       </div>
     </div>
+  );
+}
+
+export default function TurfDetailsPage() {
+  return (
+    <Suspense
+      fallback={
+        <div className="flex-1 w-full max-w-5xl mx-auto px-4 py-10">
+          <div className="h-96 rounded-2xl border border-slate-800/80 bg-slate-900/40 animate-pulse" />
+        </div>
+      }
+    >
+      <TurfDetailsContent />
+    </Suspense>
   );
 }
