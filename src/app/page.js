@@ -1,69 +1,98 @@
-import Image from "next/image";
+import Link from "next/link";
+import {
+  ArrowRight,
+  CalendarCheck2,
+  ShieldCheck,
+  Zap,
+  Trophy,
+} from "lucide-react";
+
+const features = [
+  {
+    icon: Zap,
+    title: "Instant Slot Check",
+    description:
+      "Browse Football, Cricket, and Badminton turfs with real-time slot availability.",
+  },
+  {
+    icon: ShieldCheck,
+    title: "No Double Booking",
+    description:
+      "Server-enforced unique slot protection ensures your booked time is strictly yours.",
+  },
+  {
+    icon: CalendarCheck2,
+    title: "Verified Checkout",
+    description:
+      "Book online with secure payment verification and track status from your dashboard.",
+  },
+];
 
 export default function Home() {
   return (
-    <div className="flex flex-col flex-1 items-center justify-center bg-zinc-50 font-sans dark:bg-black">
-      <main className="flex flex-1 w-full max-w-3xl flex-col items-center justify-between py-32 px-16 bg-white dark:bg-black sm:items-start">
-        <Image
-          className="dark:invert h-5 w-[100px]"
-          src="/next.svg"
-          alt="Next.js logo"
-          width={100}
-          height={20}
-          priority
-        />
-        <div className="flex flex-col items-center gap-6 text-center sm:items-start sm:text-left">
-          <h1 className="max-w-xs text-3xl font-semibold leading-10 tracking-tight text-black dark:text-zinc-50">
-            To get started, edit the{" "}
-            <code className="rounded bg-black/[.06] px-1.5 py-0.5 font-mono text-[0.9em] dark:bg-white/[.08]">
-              page.js
-            </code>{" "}
-            file.
+    <div className="flex-1 flex flex-col w-full">
+      {/* Hero Section */}
+      <section className="relative flex-1 flex items-center justify-center px-4 py-20 sm:py-28">
+        <div className="max-w-4xl mx-auto text-center">
+          <div className="inline-flex items-center gap-2 rounded-full border border-emerald-500/25 bg-emerald-500/10 px-3.5 py-1.5 text-xs font-semibold text-emerald-300 mb-6">
+            <Trophy size={14} />
+            <span>Football • Cricket • Badminton</span>
+          </div>
+
+          <h1 className="text-4xl sm:text-6xl font-bold tracking-tight text-slate-50 leading-[1.1]">
+            Book your next{" "}
+            <span className="bg-gradient-to-r from-emerald-400 to-teal-300 bg-clip-text text-transparent">
+              turf match
+            </span>{" "}
+            in seconds
           </h1>
-          <p className="max-w-md text-lg leading-8 text-zinc-600 dark:text-zinc-400">
-            Looking for a starting point or more instructions? Head over to{" "}
-            <a
-              href="https://vercel.com/templates?framework=next.js&utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Templates
-            </a>{" "}
-            or the{" "}
-            <a
-              href="https://nextjs.org/learn?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Learning
-            </a>{" "}
-            center.
+
+          <p className="mt-5 max-w-2xl mx-auto text-base sm:text-lg text-slate-400 leading-relaxed">
+            Discover nearby courts, lock your preferred date and time slot with
+            zero double-booking clashes, and manage everything from one crisp
+            dashboard.
           </p>
+
+          <div className="mt-9 flex flex-col sm:flex-row items-center justify-center gap-3.5">
+            <Link
+              href="/turfs"
+              className="w-full sm:w-auto inline-flex items-center justify-center gap-2 rounded-xl bg-emerald-500 px-6 py-3 text-sm font-semibold text-slate-950 shadow-lg shadow-emerald-500/20 hover:bg-emerald-400 transition"
+            >
+              <span>Explore Turfs</span>
+              <ArrowRight size={16} />
+            </Link>
+
+            <Link
+              href="/register"
+              className="w-full sm:w-auto inline-flex items-center justify-center rounded-xl border border-slate-700/80 bg-slate-900/70 px-6 py-3 text-sm font-semibold text-slate-200 hover:bg-slate-800 hover:border-slate-600 transition"
+            >
+              Create Account
+            </Link>
+          </div>
         </div>
-        <div className="flex flex-col gap-4 text-base font-medium sm:flex-row">
-          <a
-            className="flex h-12 w-full items-center justify-center gap-2 rounded-full bg-foreground px-5 text-background transition-colors hover:bg-[#383838] dark:hover:bg-[#ccc] md:w-[158px]"
-            href="https://vercel.com/new?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            <Image
-              className="dark:invert h-[14px] w-4"
-              src="/vercel.svg"
-              alt="Vercel logomark"
-              width={16}
-              height={14}
-            />
-            Deploy Now
-          </a>
-          <a
-            className="flex h-12 w-full items-center justify-center rounded-full border border-solid border-black/[.08] px-5 transition-colors hover:border-transparent hover:bg-black/[.04] dark:border-white/[.145] dark:hover:bg-[#1a1a1a] md:w-[158px]"
-            href="https://nextjs.org/docs?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            Documentation
-          </a>
+      </section>
+
+      {/* Feature Highlights */}
+      <section className="border-t border-slate-800/80 bg-slate-950/50 px-4 py-16">
+        <div className="max-w-6xl mx-auto grid grid-cols-1 md:grid-cols-3 gap-5">
+          {features.map(({ icon: Icon, title, description }) => (
+            <div
+              key={title}
+              className="rounded-2xl border border-slate-800/90 bg-slate-900/50 p-6 backdrop-blur-sm hover:border-emerald-500/40 transition"
+            >
+              <div className="w-10 h-10 rounded-xl bg-emerald-500/10 border border-emerald-500/20 text-emerald-400 flex items-center justify-center mb-4">
+                <Icon size={20} />
+              </div>
+              <h2 className="text-base font-semibold text-slate-100 mb-1.5">
+                {title}
+              </h2>
+              <p className="text-sm text-slate-400 leading-relaxed">
+                {description}
+              </p>
+            </div>
+          ))}
         </div>
-      </main>
+      </section>
     </div>
   );
 }
