@@ -61,9 +61,9 @@ TurfZone provides a centralized web platform with role-specific dashboards, serv
 
 | Role | Email | Password | Notes |
 | :--- | :--- | :--- | :--- |
-| **Admin** | `<admin-test@example.com>` | `<AdminPassword123!>` | Full admin dashboard & user management |
-| **Owner** | `<owner-test@example.com>` | `<OwnerPassword123!>` | Turf & booking management |
-| **Player** | `<player-test@example.com>` | `<PlayerPassword123!>` | Slot booking & booking history |
+| **Admin** | `admin-test@example.com` | `AdminPassword123!` | Full admin dashboard & user management |
+| **Owner** | `owner-test@example.com` | `OwnerPassword123!` | Turf & booking management |
+| **Player** | `player-test@example.com` | `PlayerPassword123!` | Slot booking & booking history |
 
 ---
 
