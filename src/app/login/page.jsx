@@ -4,10 +4,11 @@ import { Suspense, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
 import { Eye, EyeOff, Mail, Lock, ArrowRight, Trophy } from "lucide-react";
+import { GoogleLogin } from "@react-oauth/google";
 import { useAuth } from "@/context/AuthContext";
 
 function LoginForm() {
-  const { login } = useAuth();
+  const { login, loginWithGoogle } = useAuth();
   const router = useRouter();
   const searchParams = useSearchParams();
   const redirectTo = searchParams.get("redirect");
@@ -18,24 +19,45 @@ function LoginForm() {
   const [error, setError] = useState("");
   const [submitting, setSubmitting] = useState(false);
 
+  const redirectUser = (loggedInUser) => {
+    if (redirectTo && redirectTo.startsWith("/")) {
+      router.replace(redirectTo);
+    } else if (loggedInUser?.role === "admin") {
+      router.replace("/dashboard/admin");
+    } else if (loggedInUser?.role === "owner") {
+      router.replace("/dashboard/owner");
+    } else {
+      router.replace("/dashboard/player");
+    }
+  };
+
   const handleSubmit = async (e) => {
     e.preventDefault();
     setError("");
     setSubmitting(true);
 
     try {
-      const loggedInUser = await login(email, password);
-      if (redirectTo) {
-        router.replace(redirectTo);
-      } else if (loggedInUser.role === "admin") {
-        router.replace("/dashboard/admin");
-      } else if (loggedInUser.role === "owner") {
-        router.replace("/dashboard/owner");
-      } else {
-        router.replace("/dashboard/player");
-      }
+      const loggedInUser = await login(email.trim(), password);
+      redirectUser(loggedInUser);
     } catch (err) {
       setError(err.message || "Login failed");
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handleGoogleSuccess = async (credentialResponse) => {
+    setError("");
+    setSubmitting(true);
+
+    try {
+      if (!credentialResponse?.credential) {
+        throw new Error("Google credential missing");
+      }
+      const loggedInUser = await loginWithGoogle(credentialResponse.credential);
+      redirectUser(loggedInUser);
+    } catch (err) {
+      setError(err.message || "Google sign-in failed");
     } finally {
       setSubmitting(false);
     }
@@ -60,7 +82,10 @@ function LoginForm() {
 
         {/* Error Alert */}
         {error && (
-          <div className="mt-5 rounded-xl border border-red-500/30 bg-red-500/10 px-4 py-3 text-sm text-red-300">
+          <div
+            role="alert"
+            className="mt-5 rounded-xl border border-red-500/30 bg-red-500/10 px-4 py-3 text-sm text-red-300"
+          >
             {error}
           </div>
         )}
@@ -68,7 +93,10 @@ function LoginForm() {
         {/* Form */}
         <form onSubmit={handleSubmit} className="mt-6 space-y-4">
           <div>
-            <label className="block text-sm font-medium text-slate-300 mb-1.5">
+            <label
+              htmlFor="login-email"
+              className="block text-sm font-medium text-slate-300 mb-1.5"
+            >
               Email address
             </label>
             <div className="relative">
@@ -77,8 +105,10 @@ function LoginForm() {
                 className="pointer-events-none absolute inset-y-0 left-3.5 my-auto text-slate-500"
               />
               <input
+                id="login-email"
                 type="email"
                 required
+                autoComplete="email"
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
                 className="w-full rounded-xl border border-slate-800 bg-slate-950/80 pl-10 pr-3.5 py-2.5 text-sm text-slate-100 placeholder:text-slate-500 focus:border-emerald-500 focus:outline-none focus:ring-2 focus:ring-emerald-500/20 transition"
@@ -88,7 +118,10 @@ function LoginForm() {
           </div>
 
           <div>
-            <label className="block text-sm font-medium text-slate-300 mb-1.5">
+            <label
+              htmlFor="login-password"
+              className="block text-sm font-medium text-slate-300 mb-1.5"
+            >
               Password
             </label>
             <div className="relative">
@@ -97,8 +130,10 @@ function LoginForm() {
                 className="pointer-events-none absolute inset-y-0 left-3.5 my-auto text-slate-500"
               />
               <input
+                id="login-password"
                 type={showPassword ? "text" : "password"}
                 required
+                autoComplete="current-password"
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 className="w-full rounded-xl border border-slate-800 bg-slate-950/80 pl-10 pr-11 py-2.5 text-sm text-slate-100 placeholder:text-slate-500 focus:border-emerald-500 focus:outline-none focus:ring-2 focus:ring-emerald-500/20 transition"
@@ -125,11 +160,35 @@ function LoginForm() {
           </button>
         </form>
 
+        {/* Divider & Google Login */}
+        <div className="mt-5 flex flex-col items-center gap-3">
+          <div className="flex w-full items-center gap-3 text-xs text-slate-500">
+            <span className="h-px flex-1 bg-slate-800" />
+            <span>OR</span>
+            <span className="h-px flex-1 bg-slate-800" />
+          </div>
+
+          <div className="w-full flex justify-center">
+            <GoogleLogin
+              onSuccess={handleGoogleSuccess}
+              onError={() => setError("Google sign-in was cancelled or failed")}
+              theme="filled_black"
+              shape="pill"
+              size="large"
+              width="320"
+            />
+          </div>
+        </div>
+
         {/* Footer Link */}
         <p className="mt-6 pt-5 border-t border-slate-800/80 text-center text-sm text-slate-400">
           New here?{" "}
           <Link
-            href="/register"
+            href={
+              redirectTo
+                ? `/register?redirect=${encodeURIComponent(redirectTo)}`
+                : "/register"
+            }
             className="font-semibold text-emerald-400 hover:text-emerald-300 hover:underline transition"
           >
             Create an account
